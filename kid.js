@@ -184,7 +184,8 @@
         ${limitReached()
           ? `<div class="rest">${ic("moon", 30, "var(--kid)")} Great work today! Come back tomorrow to play again.</div>
              <div class="camp-btns">${card("stuff", "bag", "My Stuff", "Hats, friends, garden", false)}</div>`
-          : `<div class="camp-btns">
+          : `${K.checkupDue(st) ? `<button class="challenge" id="chal"><span class="ictile">${ic("sparkle", 30)}</span><span class="ch-txt"><b>Star Challenge is ready!</b><span>Show ${K.esc(st.buddy.name)} what you know · about 8 minutes</span></span>${ic("play", 22)}</button>` : ""}
+            <div class="camp-btns">
               ${card("adv", "map", "Adventure", `${W.name} · stop ${Math.min(st.stop + 1, STOPS)} of ${STOPS}`, true)}
               ${card("prac", "target", "Practice", "Play any game", false)}
               ${card("stuff", "bag", "My Stuff", "Hats, friends, garden", false)}
@@ -195,6 +196,7 @@
     $("#switch").onclick = () => { localStorage.removeItem(DEVICE_KID); showPicker(); };
     $("#voice").onclick = showVoicePicker;
     if ($("#adv")) $("#adv").onclick = () => showMap();
+    if ($("#chal")) $("#chal").onclick = startCheckup;
     if ($("#prac")) $("#prac").onclick = showPractice;
     $("#stuff").onclick = showStuff;
   }
@@ -365,6 +367,16 @@
   function baseAttempt(part, idx, game) {
     return { puzzle_id: S.round.id, kid_id: S.kid.id, at: new Date().toISOString(), game: game || S.round.game, part, part_index: idx, hint_shown: false };
   }
+  // Every tap is logged; the FIRST try at each item also updates that skill's mastery record.
+  function logAttempt(r, a) {
+    r.attempts.push(a);
+    r.seen = r.seen || {};
+    const key = a.part + "|" + a.part_index;
+    if (r.seen[key]) return;
+    r.seen[key] = 1;
+    K.recordSkill(S.st, K.skillOfAttempt(a), a.correct, r.game === "checkup" ? "checkup" : "play");
+  }
+  const pickSkill = (subject) => K.pickSkill(subject, S.st, S.kid.settings);
   function stopRound() { if (S.round && S.round.timerId) { clearInterval(S.round.timerId); S.round.timerId = null; } }
   const starsFor = (m) => (m === 0 ? 3 : m <= 2 ? 2 : 1);
 
@@ -379,9 +391,10 @@
     const row = {
       id: r.id, kid_id: S.kid.id, game: r.game, mode: r.mode, started_at: r.startedAt,
       duration_ms: Math.round(elapsed(r)), completed, mistakes: r.mistakes, hints: r.hints,
-      stars: completed ? starsFor(r.mistakes) : 0, settings, settings_sig: r.sig,
+      stars: completed ? (r.flatStars ?? starsFor(r.mistakes)) : 0, settings, settings_sig: r.sig,
     };
     K.store.savePuzzle(row, r.attempts);
+    saveState();
     S.summary.stars += row.stars;
     S.summary.today_ms += row.duration_ms;
     if (completed) {
@@ -395,7 +408,8 @@
   function leaveRound() {
     saveRound(false);
     stopRound();
-    S.round.ctx.where === "adventure" ? showMap() : showPractice();
+    const w = S.round.ctx.where;
+    w === "adventure" ? showMap() : w === "checkup" ? showCamp() : showPractice();
   }
 
   document.addEventListener("visibilitychange", () => {
@@ -539,7 +553,7 @@
     if (part.kind === "center" && !part.active) return;
     const ms = tapMs();
     const correct = v === part.target;
-    g.attempts.push({
+    logAttempt(g, {
       ...baseAttempt(part.kind, part.idx), numbers: part.numbers, target: part.target, addends: part.addends,
       picked: v, correct, ms, error_type: correct ? null : K.classifyError(part.numbers, part, v, ms),
       crosses_ten: K.crossesTen(part.addends[0], part.addends[1]), hint_shown: part.hint,
@@ -565,7 +579,7 @@
   // ================= Spell It (Word Builder) =================
   function startSpell(ctx) {
     const lvl = S.kid.settings.word_level;
-    newRound("word_build", ctx, { kind: "spell", sig: `word_build|${K.levelKey(lvl)}`, words: K.makeWordRound(lvl, 5), wi: 0, render: renderSpell });
+    newRound("word_build", ctx, { kind: "spell", sig: `word_build|${K.levelKey(lvl)}`, words: Array.from({ length: 5 }, () => K.makeWordRound(K.SKILL[pickSkill("spell")].level, 1)[0]), wi: 0, render: renderSpell });
     setupWord();
     renderSpell();
     const w = S.round.cur.word;
@@ -632,7 +646,7 @@
     const resp = c.slots.map((t) => c.tiles[t].ch).join("");
     const ms = tapMs();
     const correct = resp === c.word;
-    r.attempts.push({ ...baseAttempt("word", r.wi), item: c.word, answer: c.word, response: resp, correct, ms,
+    logAttempt(r, { ...baseAttempt("word", r.wi), item: c.word, answer: c.word, response: resp, correct, ms,
       error_type: correct ? null : K.classifySpelling(c.word, resp, c.level), skill: c.level, hint_shown: c.hint });
     if (correct) return wordDone(true);
     r.mistakes++; c.checks++;
@@ -664,7 +678,7 @@
   // ================= Read It (Read & Pick) =================
   function startRead(ctx) {
     const tier = S.kid.settings.read_tier;
-    newRound("read_pick", ctx, { kind: "read", sig: `read_pick|${tier}`, qs: K.makeReadRound(tier, 4), qi: 0, render: renderRead });
+    newRound("read_pick", ctx, { kind: "read", sig: `read_pick|${tier}`, qs: Array.from({ length: 4 }, () => K.makeReadQuestion(K.SKILL[pickSkill("read")].tier)), qi: 0, render: renderRead });
     S.round.cur = { ...S.round.qs[0], wrong: [], done: false };
     renderRead();
     sayReadInstr(true);
@@ -711,7 +725,7 @@
     if (q.done || q.wrong.includes(ch)) return;
     const ms = tapMs();
     const correct = ch === q.answer;
-    r.attempts.push({ ...baseAttempt("read", r.qi), item: q.text, answer: q.answer, response: ch, correct, ms,
+    logAttempt(r, { ...baseAttempt("read", r.qi), item: q.text, answer: q.answer, response: ch, correct, ms,
       error_type: K.classifyReading(q, ch, ms), skill: `${q.kind}:${q.tier}` });
     if (correct) {
       q.done = true; renderRead();
@@ -743,7 +757,7 @@
     const r = S.round, s = S.kid.settings;
     const roll = Math.random() * 100;
     const type = roll >= s.word_mix ? "math" : Math.random() < 0.5 ? "spell" : "read";
-    const q = type === "math" ? K.makeMathQuick(s) : type === "spell" ? K.makeSpellPick(s.word_level) : K.makeReadQuestion(s.read_tier);
+    const q = K.makeItemForSkill(pickSkill(type));
     r.cur = { ...q, removed: [], done: false, picked: null };
     r.qn++;
     const cur = r.cur;
@@ -818,13 +832,13 @@
     const correct = val === q.answer;
     q.done = true; q.picked = q.type === "math" ? val : raw;
     if (q.type === "math") {
-      r.attempts.push({ ...baseAttempt("boss", r.qn, "math_quick"), numbers: q.choices, target: q.target, addends: q.addends, picked: val, correct, ms,
+      logAttempt(r, { ...baseAttempt("boss", r.qn, "math_quick"), numbers: q.choices, target: q.target, addends: q.addends, picked: val, correct, ms,
         error_type: K.classifyQuickMath(q, val, ms), crosses_ten: K.crossesTen(q.addends[0], q.addends[1]), hint_shown: q.removed.length > 0 });
     } else if (q.type === "spell") {
-      r.attempts.push({ ...baseAttempt("boss", r.qn, "word_pick"), item: q.word, answer: q.word, response: raw, correct, ms,
+      logAttempt(r, { ...baseAttempt("boss", r.qn, "word_pick"), item: q.word, answer: q.word, response: raw, correct, ms,
         error_type: K.classifySpelling(q.word, raw, q.level), skill: q.level, hint_shown: q.removed.length > 0 });
     } else {
-      r.attempts.push({ ...baseAttempt("boss", r.qn, "read_pick"), item: q.text, answer: q.answer, response: raw, correct, ms,
+      logAttempt(r, { ...baseAttempt("boss", r.qn, "read_pick"), item: q.text, answer: q.answer, response: raw, correct, ms,
         error_type: K.classifyReading(q, raw, ms), skill: `${q.kind}:${q.tier}`, hint_shown: q.removed.length > 0 });
     }
     if (correct) {
@@ -869,6 +883,89 @@
       </div>`);
     ov.querySelector("#ov1").onclick = () => { S.intro.map = false; showMap(); };
     ov.querySelector("#ov2").onclick = showCamp;
+  }
+
+  // ================= Star Challenge (check-up every 2 weeks) =================
+  function startCheckup() {
+    if (limitReached()) return showCamp();
+    const items = K.buildCheckup(S.st, S.kid.settings);
+    newRound("checkup", { where: "checkup" }, { kind: "checkup", sig: "checkup", items, qi: 0, asked: new Set(items.map((i) => i.skillId)),
+      extra: 0, results: [], flatStars: 3, started: false, render: renderCheckup });
+    S.round.cur = { ...items[0].q, removed: [], done: false, picked: null };
+    renderCheckup();
+    K.speak(`Star Challenge time! Answer each question the best you can. If you don't know one, that's okay. It helps ${S.st.buddy.name} find just-right games for you.`);
+  }
+  function renderCheckup() {
+    const r = S.round, q = r.cur;
+    if (!r.started) {
+      app.innerHTML = `
+        <div class="screen" style="gap:18px;justify-content:center">
+          <div class="card" style="max-width:560px">
+            <div style="display:flex;justify-content:center">${buddyHTML(S.st.buddy, 120, "bob")}</div>
+            <h2>Star Challenge</h2>
+            <div class="note">About ${r.items.length} questions: math, spelling and reading. No hints this time. Just try your best. It's okay not to know some!</div>
+            <div class="row"><button class="btn secondary" id="later">${ic("tent", 20)} Later</button><button class="btn" id="go">Start ${ic("play", 18, "#fff")}</button></div>
+          </div>
+        </div>`;
+      $("#later").onclick = () => { S.round = null; showCamp(); };
+      $("#go").onclick = () => { r.started = true; r.resumedAt = performance.now(); r.lastTapAt = performance.now(); r.activeMs = 0; renderCheckup(); };
+      return;
+    }
+    const dots = r.items.map((_, i) => (i < r.qi ? "done" : i === r.qi ? "now" : ""));
+    app.innerHTML = `
+      <div class="screen game">
+        ${topBar({ dots })}
+        <div class="howto"><span class="eg">${ic("sparkle", 18, "var(--kid)")} Star Challenge</span><span class="txt">${q.type === "math" ? "Tap the answer." : q.type === "spell" ? "Which spelling is right?" : q.kind === "riddle" ? "Read the clues, then tap the answer." : "Read the sentence, then tap the missing word."}</span></div>
+        <div class="qcard">${bossQuestionHTML(q)}</div>
+      </div>`;
+    wireTop();
+    app.querySelectorAll("[data-choice]").forEach((b) => (b.onclick = () => answerCheckup(b.dataset.choice)));
+    ["#qhear", "#qhear2"].forEach((id) => { const b = $(id); if (b) b.onclick = () => K.speak(q.word); });
+    if (q.type === "spell" && !q.spoken) { q.spoken = true; setTimeout(() => S.round === r && !q.done && K.speak(`Which one spells ${q.word}?`), 400); }
+  }
+  function answerCheckup(raw) {
+    const r = S.round, q = r.cur, it = r.items[r.qi];
+    if (q.done || r.finished) return;
+    const ms = tapMs(), val = q.type === "math" ? +raw : raw, correct = String(val) === String(q.answer);
+    q.done = true; q.picked = val;
+    const base = baseAttempt("checkup", r.qi, q.type === "math" ? "math_quick" : q.type === "spell" ? "word_pick" : "read_pick");
+    if (q.type === "math") logAttempt(r, { ...base, numbers: q.choices, target: q.target, addends: q.addends, picked: val, correct, ms, error_type: K.classifyQuickMath(q, val, ms), crosses_ten: K.crossesTen(q.addends[0], q.addends[1]) });
+    else if (q.type === "spell") logAttempt(r, { ...base, item: q.word, answer: q.word, response: raw, correct, ms, error_type: K.classifySpelling(q.word, raw, q.level), skill: q.level });
+    else logAttempt(r, { ...base, item: q.text, answer: q.answer, response: raw, correct, ms, error_type: K.classifyReading(q, raw, ms), skill: `${q.kind}:${q.tier}` });
+    r.results.push([it.skillId, correct ? 1 : 0]);
+    if (!correct) {
+      r.mistakes++;
+      if (r.extra < 3) {
+        const fu = K.checkupFollowUp(S.st, it.skillId, r.asked);
+        if (fu) { r.items.splice(r.qi + 1, 0, fu); r.asked.add(fu.skillId); r.extra++; }
+      }
+    }
+    renderCheckup();
+    K.speak(correct ? pick(["Got it!", "Nice!", "Yes!"]) : "Good try! Let's keep going.");
+    setTimeout(() => {
+      if (S.round !== r || r.finished) return;
+      r.qi++;
+      if (r.qi >= r.items.length) return finishCheckup();
+      r.cur = { ...r.items[r.qi].q, removed: [], done: false, picked: null };
+      renderCheckup();
+    }, correct ? 1000 : 1700);
+  }
+  function finishCheckup() {
+    const r = S.round, st = S.st;
+    r.finished = true; r.activeMs = elapsed(r); r.paused = true;
+    const d = K.localDay(Date.now());
+    const before = Object.fromEntries(Object.entries(st.skillmap || {}).map(([k, v]) => [k, v.status]));
+    st.checkups = (st.checkups || []).concat({ date: d, n: r.results.length, correct: r.results.filter((x) => x[1]).length, items: r.results }).slice(-26);
+    st.nextCheckup = K.addDays(d, K.CHECKUP_DAYS);
+    saveRound(true);
+    K.speak(`Challenge complete! Thank you for showing me what you know. You earned 3 stars.`);
+    const ov = overlay(`
+      <div style="display:flex;justify-content:center">${buddyHTML(st.buddy, 110, "bob")}</div>
+      <h2>Challenge complete!</h2>${starsHTML(3)}
+      <div class="note">Thanks for showing what you know. Your games will now focus on just-right skills.<br>Next Star Challenge in 2 weeks.</div>
+      <div class="row"><button class="btn" id="ov1">${ic("tent", 20, "#fff")} Back to camp</button></div>`);
+    ov.querySelector("#ov1").onclick = showCamp;
+    void before;
   }
 
   let resizeT;

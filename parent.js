@@ -2,7 +2,7 @@
 (function () {
   const app = document.getElementById("app");
   const $ = (s) => app.querySelector(s);
-  const P = { kids: [], tab: null, sub: "math", range: 30 };
+  const P = { kids: [], tab: null, sub: "progress", range: 30 };
   const DAY = 86400000;
   const MATH_GAMES = ["kakooma_add", "math_quick"];
   const SPELL_GAMES = ["word_build", "word_pick"];
@@ -216,17 +216,76 @@
         ${tile("Stars earned", done.reduce((s, p) => s + p.stars, 0), "in this period")}
       </div>
       <div class="subtabs">
-        ${[["math", "flower", "Math"], ["spell", "spell", "Spelling"], ["read", "book", "Reading"], ["settings", "pencil", "Settings"]].map(([k, i, l]) => `<button data-sub="${k}" class="${P.sub === k ? "on" : ""}" style="display:inline-flex;align-items:center;gap:6px">${K.icon(i, 16)} ${l}</button>`).join("")}
+        ${[["progress", "sparkle", "Progress"], ["math", "flower", "Math"], ["spell", "spell", "Spelling"], ["read", "book", "Reading"], ["settings", "pencil", "Settings"]].map(([k, i, l]) => `<button data-sub="${k}" class="${P.sub === k ? "on" : ""}" style="display:inline-flex;align-items:center;gap:6px">${K.icon(i, 16)} ${l}</button>`).join("")}
       </div>
       <div id="subbody"></div>`;
     body.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => { P.range = +b.dataset.r; renderKid(kid); }));
     body.querySelectorAll("[data-sub]").forEach((b) => (b.onclick = () => { P.sub = b.dataset.sub; renderKid(kid); }));
     $("#csv").onclick = () => exportCsv(kid, raw);
     const sb = $("#subbody");
-    if (P.sub === "math") sb.innerHTML = mathView(kid, raw);
+    if (P.sub === "progress") renderProgress(kid, st, sb);
+    else if (P.sub === "math") sb.innerHTML = mathView(kid, raw);
     else if (P.sub === "spell") sb.innerHTML = spellView(kid, raw);
     else if (P.sub === "read") sb.innerHTML = readView(kid, raw);
     else renderSettings(kid, st, sb);
+  }
+
+  // ----- progress: skill map, this week's focus, check-ups -----
+  const STATUS_COLORS = { mastered: ["#4F7F63", "#fff"], due: ["#CFE3D4", "#2B3A33"], practicing: ["#F2D58A", "#2B3A33"], learning: ["#F4B9A3", "#2B3A33"], new: ["#F1EEE8", "#5E6B63"] };
+  // Up to 2 skills for the parent: weakest skills with evidence first, then the next new skill in each subject.
+  function teachPicks(st, settings) {
+    const cands = [];
+    K.SUBJECTS.forEach(([subj]) => {
+      const p = K.plan(subj, st, settings);
+      K.skillsOf(subj).forEach((x) => {
+        const r = K.skillRec(st, x.id), acc = K.recentAcc(r);
+        if (r.n > 0 && r.status !== "mastered" && acc < 85) cands.push({ s: x, r, score: 100 - acc + (r.status === "learning" ? 20 : 0) + Math.min(r.n, 8) });
+        else if (x === p.frontier && r.n === 0) cands.push({ s: x, r, score: 30 });
+      });
+    });
+    cands.sort((a, b) => b.score - a.score);
+    const out = [];
+    cands.forEach((c) => { if (out.length < 2 && !out.some((o) => o.s.subject === c.s.subject)) out.push(c); });
+    cands.forEach((c) => { if (out.length < 2 && !out.includes(c)) out.push(c); });
+    return out;
+  }
+  function renderProgress(kid, st, el) {
+    st = st || {};
+    const settings = kid.settings, today = K.localDay(Date.now());
+    const chip = (x) => {
+      const r = K.skillRec(st, x.id), stt = K.statusOf(r), [bg, fg] = STATUS_COLORS[stt], acc = K.recentAcc(r);
+      const tipTxt = `<b>${K.esc(x.name)}</b> (playbook ${x.play})<br>${K.STATUS_LABEL[stt]}${acc != null ? ` · ${acc}% on the last ${Math.min(8, r.hist.length)}` : ""}${r.due ? `<br>Next review ${r.due}` : ""}`;
+      return `<span class="skchip" style="background:${bg};color:${fg}" data-tip="${K.esc(tipTxt)}">${K.esc(x.name.replace("Spelling: ", ""))}${acc != null ? ` <small>${acc}%</small>` : ""}</span>`;
+    };
+    const picks = teachPicks(st, settings);
+    const cus = (st.checkups || []).slice().reverse();
+    const subjScore = (c, subj) => { const its = c.items.filter(([id]) => K.SKILL[id] && K.SKILL[id].subject === subj); return its.length ? `${its.filter((x) => x[1]).length}/${its.length}` : "–"; };
+    const next = st.nextCheckup;
+    el.innerHTML = `
+      <div class="grid two">
+        <div class="panel">
+          <h3>Teach this week</h3><p class="desc">Picked from the skill map: the biggest gap, or the next new skill. About 10 minutes each, 3–4 times this week.</p>
+          ${picks.length ? picks.map((c) => `<div class="teach"><div class="teach-h"><b>${K.esc(c.s.name)}</b><span class="tag">Playbook ${c.s.play}</span></div>
+              <div class="desc" style="margin:4px 0 0">${c.r.n ? `${K.STATUS_LABEL[K.statusOf(c.r)]} · ${K.recentAcc(c.r)}% recently` : "New skill"}</div>
+              <p style="margin:6px 0 0">${K.esc(c.s.tip)}</p></div>`).join("") : `<div class="empty">Play a few rounds or a Star Challenge first.</div>`}
+        </div>
+        <div class="panel">
+          <h3>Star Challenge</h3>
+          <p class="desc">${!next || next <= today ? "Ready now: it shows on Camp the next time they open the app." : `Next one on ${new Date(next + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}.`}</p>
+          ${next && next > today ? `<button class="pbtn ghost" id="cunow">Make it available now</button>` : ""}
+          <h3 style="margin-top:16px">History</h3>
+          ${cus.length ? `<table><thead><tr><th>Date</th><th>Math</th><th>Spelling</th><th>Reading</th><th>Total</th></tr></thead><tbody>
+            ${cus.map((c) => `<tr><td>${new Date(c.date + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}</td><td class="mono">${subjScore(c, "math")}</td><td class="mono">${subjScore(c, "spell")}</td><td class="mono">${subjScore(c, "read")}</td><td class="mono"><b>${c.correct}/${c.n}</b></td></tr>`).join("")}
+          </tbody></table>` : `<div class="empty">No Star Challenges yet.</div>`}
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Skill map</h3><p class="desc">Each skill moves from learning to practicing to mastered (85%+ on 8 recent first tries, across 2+ days), then comes back for review after 3, 7, 14, 30 and 60 days. Hover a skill for details.</p>
+        ${K.SUBJECTS.map(([subj, label]) => { const p = K.plan(subj, st, settings); return `<div class="skrow"><div class="skrow-h">${label}<span class="desc">Next up: ${K.esc(p.frontier.name.replace("Spelling: ", ""))}</span></div><div class="skchips">${K.skillsOf(subj).map(chip).join("")}</div></div>`; }).join("")}
+        <div class="sklegend">${["mastered", "due", "practicing", "learning", "new"].map((k) => `<span><i style="background:${STATUS_COLORS[k][0]}"></i>${K.STATUS_LABEL[k]}</span>`).join("")}</div>
+      </div>`;
+    const b = el.querySelector("#cunow");
+    if (b) b.onclick = async () => { st.nextCheckup = today; st.updated = new Date().toISOString(); try { localStorage.removeItem("kakooma.state." + kid.id); } catch {} await K.store.saveState(kid.id, st); renderProgress(kid, st, el); };
   }
 
   // ----- math -----
@@ -266,7 +325,7 @@
           ["Sums ≤ 10", (r) => r.target <= 10], ["Sums 11–20", (r) => r.target > 10 && r.target <= 20],
           ["Sums 21–50", (r) => r.target > 20 && r.target <= 50], ["Sums 51–100", (r) => r.target > 50],
           ["Middle flower", (r) => r.part === "center"], ["Boss questions", (r) => r.game === "math_quick"]], items)}</div>
-        <div class="panel"><h3>Where mistakes happen</h3><p class="desc">Flower Math vs. boss battles.</p>${accBars([["Flower Math", (r) => r.game === "kakooma_add"], ["Boss battles", (r) => r.game === "math_quick"]], items)}</div>
+        <div class="panel"><h3>Where mistakes happen</h3><p class="desc">Flower Math vs. boss battles.</p>${accBars([["Flower Math", (r) => r.game === "kakooma_add"], ["Boss battles & check-ups", (r) => r.game === "math_quick"]], items)}</div>
       </div>
       ${errorLog(errors, [["Shown", (e) => e.numbers ? e.numbers.join(", ") + (e.game === "math_quick" ? " <span class='tag'>boss</span>" : e.part === "center" ? " <span class='tag'>middle</span>" : "") : ""],
         ["Answer", (e) => (e.addends ? `${fact(e.addends)} = ${e.target}` : "")], ["Tapped", (e) => `<b>${e.picked}</b>`]])}`;

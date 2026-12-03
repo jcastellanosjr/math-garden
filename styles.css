@@ -252,3 +252,10 @@ svg { flex-shrink: 0; }
 .skill.off { opacity: .45; }
 .treat { position: fixed; z-index: 30; pointer-events: none; }
 .friend-big { display: flex; justify-content: center; color: var(--accent); margin-bottom: 4px; }
+
+/* ---------- star challenge ---------- */
+.challenge { width: 100%; max-width: 880px; display: flex; align-items: center; gap: 16px; padding: 16px 22px; border-radius: var(--radius); background: #FFF6E3; box-shadow: var(--shadow); border: 2px solid #F2D58A; text-align: left; position: relative; color: var(--ink); animation: rise .4s ease-out; }
+.challenge .ictile { background: #F7E3B5; color: #A97B1E; }
+.challenge .ch-txt { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.challenge b { font-size: 21px; font-weight: 800; }
+.challenge .ch-txt span { font-size: 15px; color: var(--ink-2); font-weight: 600; }

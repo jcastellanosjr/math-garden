@@ -67,3 +67,12 @@ td.mono { font-variant-numeric: tabular-nums; }
 .kdot { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 800; align-items: center; justify-content: center; vertical-align: middle; margin-right: 4px; }
 .pbtn { border-radius: 999px; }
 .tile .val { font-weight: 800; }
+.teach { padding: 12px 14px; border-radius: 14px; background: var(--bg); margin-top: 10px; }
+.teach-h { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.skrow { margin: 12px 0; }
+.skrow-h { display: flex; align-items: baseline; gap: 12px; font-weight: 800; margin-bottom: 6px; }
+.skchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.skchip { padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; cursor: default; }
+.skchip small { font-weight: 800; opacity: .8; margin-left: 2px; }
+.sklegend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--ink-2); }
+.sklegend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; border: 1px solid var(--line); }
