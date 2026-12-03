@@ -25,7 +25,7 @@
 
   // ---------- look & feel ----------
   K.AVATARS = ["🦊", "🐼", "🐨", "🦁", "🐯", "🐸", "🐵", "🦉", "🐢", "🐬", "🦄", "🐙", "🐰", "🐶", "🐱", "🦖"];
-  K.COLORS = ["#2a9d8f", "#e76f51", "#6a7fdb", "#e9a23b", "#b5648f", "#4f9d4a"];
+  K.COLORS = ["#4F7F63", "#C9734F", "#5873A8", "#8C5A86", "#8A6514", "#3E8C8C"];
   K.PLANTS = ["🌱", "🌷", "🌻", "🌼", "🌵", "🍄", "🌳", "🌸", "🌺", "🍀", "🌴", "🪴"];
   K.STARS_PER_PLANT = 10;
 
@@ -349,23 +349,37 @@
   K.store = CFG.SUPABASE_URL && CFG.SUPABASE_KEY && window.supabase ? cloud : demo;
 
   // ---------- voice ----------
-  let voice = null;
+  // iPads ship robotic default voices; downloaded "Enhanced"/"Premium" voices sound far more natural.
+  // We pick the best English voice available, and a grown-up can choose one per device.
+  const VOICE_KEY = "kakooma.voiceName";
+  const GOOD = /Ava|Zoe|Evan|Samantha|Allison|Nicky|Susan|Tom|Karen|Serena|Google US English|Microsoft (Aria|Jenny|Guy)/i;
+  let voiceCache = null;
+  if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => { voiceCache = null; };
+  K.listVoices = () => {
+    if (!window.speechSynthesis) return [];
+    const score = (v) => (/Premium/i.test(v.name) ? 40 : /Enhanced/i.test(v.name) ? 30 : 0) + (GOOD.test(v.name) ? 10 : 0) + (/^en[-_]US/i.test(v.lang) ? 5 : 0) - (/Novelty|Bells|Bubbles|Whisper|Zarvox|Trinoids|Bad News|Good News|Jester|Organ|Cellos|Boing|Albert|Wobble|Superstar|Grandma|Grandpa|Rocko|Shelley|Flo|Reed|Sandy|Eddy/i.test(v.name) ? 100 : 0);
+    return speechSynthesis.getVoices().filter((v) => /^en[-_]/i.test(v.lang)).sort((x, y) => score(y) - score(x)).filter((v) => score(v) > -50);
+  };
   function pickVoice() {
-    if (voice || !window.speechSynthesis) return voice;
-    const vs = speechSynthesis.getVoices().filter((v) => /^en[-_]US/i.test(v.lang));
-    voice = vs.find((v) => /Samantha|Ava|Allison|Google US English/i.test(v.name)) || vs[0] || null;
-    return voice;
+    if (voiceCache) return voiceCache;
+    const vs = K.listVoices();
+    const saved = localStorage.getItem(VOICE_KEY);
+    voiceCache = vs.find((v) => v.name === saved) || vs[0] || null;
+    return voiceCache;
   }
+  K.currentVoiceName = () => (pickVoice() || {}).name || "";
+  K.setVoice = (v) => { try { localStorage.setItem(VOICE_KEY, v.name); } catch {} voiceCache = v; };
   K.voiceOn = true;
-  K.speak = (text) => {
-    if (!K.voiceOn || !window.speechSynthesis) return;
+  K.speak = (text, override) => {
+    if (!window.speechSynthesis || (!K.voiceOn && !override)) return;
     try {
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      u.rate = 0.92;
-      u.pitch = 1.05;
-      const v = pickVoice();
-      if (v) u.voice = v;
+      const v = override || pickVoice();
+      if (v) { u.voice = v; u.lang = v.lang; }
+      const natural = v && /Premium|Enhanced/i.test(v.name);
+      u.rate = natural ? 0.98 : 0.92;
+      u.pitch = natural ? 1.0 : 1.05;
       speechSynthesis.speak(u);
     } catch {}
   };

@@ -38,7 +38,7 @@
   function showLogin(err) {
     app.innerHTML = `
       <div class="wrap"><div class="panel login">
-        <h3>🌼 Math Garden · Parent sign-in</h3>
+        <h3>Math Garden · Parent sign-in</h3>
         <p class="desc">Use the email and password you created in Supabase.</p>
         <form id="lf" class="grid">
           <div class="field"><label>Email</label><input type="email" id="em" autocomplete="username" required></div>
@@ -60,14 +60,14 @@
     app.innerHTML = `
       <div class="wrap">
         <div class="top">
-          <h1>🌼 Math Garden · Parent</h1><div class="spacer"></div>
+          <h1 style="display:flex;align-items:center;gap:10px">${K.logo(30)} Math Garden · Parent</h1><div class="spacer"></div>
           <a class="pbtn ghost" href="index.html" style="text-decoration:none">Open kid view</a>
           ${K.store.mode === "cloud" ? `<button class="pbtn ghost" id="out">Sign out</button>` : ""}
         </div>
         ${K.store.mode === "demo" ? `<div class="banner"><b>Demo mode:</b> data is saved only in this browser. Add your Supabase details to <code>config.js</code> (see SETUP.md).</div>` : ""}
         <div class="tabs">
-          ${P.kids.map((k) => `<button data-tab="${k.id}" class="${P.tab === k.id ? "on" : ""}">${k.avatar} ${K.esc(k.name)}</button>`).join("")}
-          <button data-tab="players" class="${P.tab === "players" ? "on" : ""}">⚙️ Players</button>
+          ${P.kids.map((k) => `<button data-tab="${k.id}" class="${P.tab === k.id ? "on" : ""}"><span class="kdot" style="background:${k.color}">${K.esc(k.name.slice(0, 1).toUpperCase())}</span> ${K.esc(k.name)}</button>`).join("")}
+          <button data-tab="players" class="${P.tab === "players" ? "on" : ""}">Players</button>
         </div>
         <div id="body"></div>
       </div>`;
@@ -179,7 +179,7 @@
     ${ins.length ? `<ul class="insights">${ins.map((i) => `<li>${i}</li>`).join("")}</ul>` : `<div class="empty">Not enough play yet to spot patterns. Check back after a few sessions.</div>`}</div>`;
   function errorLog(errors, cols) {
     const rows = [...errors].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 150);
-    if (!rows.length) return `<div class="panel"><h3>Error log</h3><div class="empty">No mistakes logged in this period 🎉</div></div>`;
+    if (!rows.length) return `<div class="panel"><h3>Error log</h3><div class="empty">No mistakes logged in this period</div></div>`;
     return `<div class="panel"><h3>Error log</h3><p class="desc">Most recent first (up to 150).</p><div class="tablewrap"><table>
       <thead><tr><th>When</th>${cols.map((c) => `<th>${c[0]}</th>`).join("")}<th>Type</th><th>Time</th></tr></thead>
       <tbody>${rows.map((e) => `<tr><td>${when(e.at)}</td>${cols.map((c) => `<td class="mono">${c[1](e)}</td>`).join("")}
@@ -211,12 +211,12 @@
       <div class="grid tiles">
         ${tile("Rounds finished", done.length, `${raw.puzzles.length - done.length} left unfinished`)}
         ${tile("Time played", `${Math.round(totalMs / 60000)} min`, `on ${daysPlayed} day${daysPlayed === 1 ? "" : "s"}`)}
-        ${tile("Adventure", W ? `${W.boss.icon} ${(st.stop || 0) + 1}/8` : "–", W ? `${W.name}${lap > 1 ? ` · lap ${lap}` : ""}` : "Not started yet")}
+        ${tile("Adventure", W ? `Stop ${(st.stop || 0) + 1} of 8` : "–", W ? `${W.name}${lap > 1 ? ` · lap ${lap}` : ""}` : "Not started yet")}
         ${tile("Bosses cheered up", bossesWon, st ? `${(st.friends || []).length} friends total` : "in this period")}
         ${tile("Stars earned", done.reduce((s, p) => s + p.stars, 0), "in this period")}
       </div>
       <div class="subtabs">
-        ${[["math", "🔢 Math"], ["spell", "🔤 Spelling"], ["read", "📚 Reading"], ["settings", "⚙️ Settings"]].map(([k, l]) => `<button data-sub="${k}" class="${P.sub === k ? "on" : ""}">${l}</button>`).join("")}
+        ${[["math", "flower", "Math"], ["spell", "spell", "Spelling"], ["read", "book", "Reading"], ["settings", "pencil", "Settings"]].map(([k, i, l]) => `<button data-sub="${k}" class="${P.sub === k ? "on" : ""}" style="display:inline-flex;align-items:center;gap:6px">${K.icon(i, 16)} ${l}</button>`).join("")}
       </div>
       <div id="subbody"></div>`;
     body.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => { P.range = +b.dataset.r; renderKid(kid); }));
@@ -356,7 +356,7 @@
       el.innerHTML = `
         <div class="grid two">
           <div class="panel">
-            <h3>🔢 Math</h3><p class="desc">Used by Flower Math and the math questions in boss battles.</p>
+            <h3>Math</h3><p class="desc">Used by Flower Math and the math questions in boss battles.</p>
             <div class="presets">${K.PRESETS.map((p, i) => `<button class="preset ${K.levelName(s) === p.name ? "on" : ""}" data-p="${i}"><b>${p.name}</b><span>${p.note}</span></button>`).join("")}</div>
             <div class="form">
               <div class="field"><label>Biggest sum</label><select data-n="max_sum">${opt([10, 20, 50, 100], s.max_sum)}</select></div>
@@ -368,7 +368,7 @@
             </div>
           </div>
           <div class="panel">
-            <h3>📖 Words & reading</h3><p class="desc">Spell It uses the spelling level; Read It uses the reading level. Boss battles use both.</p>
+            <h3>Words & reading</h3><p class="desc">Spell It uses the spelling level; Read It uses the reading level. Boss battles use both.</p>
             <div class="form">
               <div class="field" style="grid-column:1/-1"><label>Spelling level</label><select data-n="word_level">${opt(K.WORD_LEVELS.map((_, i) => i), s.word_level, (i) => `${i + 1}. ${K.WORD_LEVELS[i].name} — ${K.WORD_LEVELS[i].eg}`)}</select></div>
               <div class="field" style="grid-column:1/-1"><label>Reading level</label><select data-n="read_tier">${opt([0, 1, 2], s.read_tier, (i) => K.READ_TIERS[i])}</select></div>
@@ -384,8 +384,8 @@
         </div>
         <div style="margin:4px 0 18px"><button class="pbtn" id="save">Save settings</button><span class="saved hidden" id="ok">Saved ✓ — applies next time ${K.esc(kid.name)} opens the app</span></div>
         <div class="panel">
-          <h3>🗺️ Adventure</h3>
-          ${st && st.buddy ? `<p class="desc">${K.esc(kid.name)}'s buddy is <b>${st.buddy.animal} ${K.esc(st.buddy.name)}</b>. Currently in <b>${W.name}</b>, stop ${(st.stop || 0) + 1} of 8. Friends: ${(st.friends || []).map((w) => K.WORLDS[w % 4].boss.friend).join(" ") || "none yet"}. Skills: 🔦 ${st.skills?.lantern ?? 0} · ⏭️ ${st.skills?.hop ?? 0}.</p>
+          <h3>Adventure</h3>
+          ${st && st.buddy ? `<p class="desc">${K.esc(kid.name)}'s buddy is <b>${K.esc(st.buddy.name)}</b>. Currently in <b>${W.name}</b>, stop ${(st.stop || 0) + 1} of 8. Friends: ${(st.friends || []).map((w) => K.SHORT_BOSS[w % 4]).join(", ") || "none yet"}. Skills: ${st.skills?.lantern ?? 0} lanterns, ${st.skills?.hop ?? 0} hops.</p>
             <button class="pbtn danger" id="reset">Restart adventure from World 1</button> <span class="desc">Keeps the buddy, hats, friends, stars and all history.</span>`
           : `<p class="desc">${K.esc(kid.name)} hasn't made a buddy yet — that happens the first time they open the new version.</p>`}
         </div>`;
@@ -425,7 +425,7 @@
             <div class="field"><label>${k.id ? "Name" : "Add a new player"}</label><input type="text" class="nm" maxlength="20" value="${K.esc(k.name)}" placeholder="Name"></div>
             <div class="field"><label>Color</label><div class="colpick">${K.COLORS.map((c) => `<button style="background:${c}" data-c="${c}" class="${c === k.color ? "on" : ""}" aria-label="color"></button>`).join("")}</div></div>
           </div>
-          <div class="field"><label>Avatar</label><div class="avpick">${K.AVATARS.map((a) => `<button data-a="${a}" class="${a === k.avatar ? "on" : ""}">${a}</button>`).join("")}</div></div>
+          
           <div><button class="pbtn sv">${k.id ? "Save" : "Add player"}</button> ${k.id ? `<button class="pbtn danger del">Delete</button>` : ""}</div>
         </div>`).join("")}
     </div>`;

@@ -9,13 +9,13 @@
   const STOPS = 8; // 7 rounds + boss
   const STOP_POS = [[14, 86], [38, 79], [62, 88], [85, 72], [70, 51], [42, 53], [17, 36], [50, 13]];
   const DECO_POS = [[5, 60], [94, 45], [28, 66], [56, 70], [94, 92], [6, 12], [88, 18], [30, 14]];
-  const BUDDY_ANIMALS = ["🐲", "🦄", "🐻", "🦊", "🐼", "🐸", "🐙", "🦖", "🐱", "🐶", "🐰", "🦁", "🐧", "🦉", "🐵", "🐯"];
-  const BUDDY_COLORS = ["#ffd6a5", "#caffbf", "#9bf6ff", "#bdb2ff", "#ffc6ff", "#fdffb6", "#ffadad", "#a0c4ff"];
+  const BUDDY_ANIMALS = K.SPECIES;
+  const BUDDY_COLORS = K.BUDDY_COLORS;
   const BUDDY_NAMES = ["Pip", "Ziggy", "Bubbles", "Sparky", "Mo", "Luna", "Taco", "Noodle", "Biscuit", "Comet"];
   const GAME_INFO = {
-    math: { icon: "🌸", label: "Flower Math" },
-    spell: { icon: "🔤", label: "Spell It" },
-    read: { icon: "📚", label: "Read It" },
+    math: { icon: "flower", label: "Flower Math" },
+    spell: { icon: "spell", label: "Spell It" },
+    read: { icon: "book", label: "Read It" },
   };
 
   // ================= boot =================
@@ -30,10 +30,10 @@
     stopRound();
     app.innerHTML = `
       <div class="screen picker">
-        <h1>🌼 Math Garden</h1>
+        <h1>${K.logo(40)} Math Garden</h1>
         <p>Who's playing?</p>
         <div class="kid-tiles">
-          ${S.kids.map((k) => `<button class="kid-tile" data-kid="${k.id}" style="border-color:${k.color}"><span class="av">${k.avatar}</span>${K.esc(k.name)}</button>`).join("")}
+          ${S.kids.map((k) => `<button class="kid-tile" data-kid="${k.id}"><span class="av" style="background:${kidColor(k.color)}">${K.esc(k.name.slice(0, 1).toUpperCase())}</span>${K.esc(k.name)}</button>`).join("")}
         </div>
         ${S.kids.length ? "" : `<p>Ask a grown-up to add players on the Parent page.</p>`}
         <div class="footer-links"><a class="link" href="parent.html">Parent page</a></div>
@@ -68,7 +68,9 @@
   async function openKid(kid) {
     S.kid = kid;
     S.kid.settings = K.withDefaults(kid.settings);
-    document.documentElement.style.setProperty("--kid", kid.color || "#2a9d8f");
+    const kc = kidColor(kid.color);
+    document.documentElement.style.setProperty("--kid", kc);
+    document.documentElement.style.setProperty("--kid-soft", tint(kc, 0.86));
     K.voiceOn = S.kid.settings.voice && localStorage.getItem("kakooma.mute") !== "1";
     if (!S.kid.settings.race_allowed) S.mode = "practice";
     let online = true;
@@ -86,9 +88,16 @@
   // ================= shared bits =================
   function buddyHTML(b, size, cls = "") {
     if (!b) return "";
-    return `<div class="buddy ${cls}" style="--bc:${b.color};--bs:${size}px"><span class="b-face">${b.animal}</span>${b.hat ? `<span class="b-hat">${b.hat}</span>` : ""}</div>`;
+    return `<div class="buddy ${cls}">${K.buddySVG(b, size)}</div>`;
   }
-  const muteBtn = () => `<button class="iconbtn ${K.voiceOn ? "" : "off"}" data-mute aria-label="Sound on or off">${K.voiceOn ? "🔊" : "🔈"}</button>`;
+  const ic = (n, sz = 24, c, w) => K.icon(n, sz, c, w);
+  const muteBtn = () => `<button class="iconbtn ${K.voiceOn ? "" : "off"}" data-mute aria-label="${K.voiceOn ? "Sound on" : "Sound off"}">${ic(K.voiceOn ? "sound" : "mute")}</button>`;
+  const OLD_KID = { "#2a9d8f": "#4F7F63", "#e76f51": "#C9734F", "#6a7fdb": "#5873A8", "#e9a23b": "#8A6514", "#b5648f": "#8C5A86", "#4f9d4a": "#3E8C8C" };
+  function kidColor(c) { return OLD_KID[(c || "").toLowerCase()] || c || "#4F7F63"; }
+  function tint(hex, amt) {
+    const n = parseInt(hex.slice(1), 16), mix = (v) => Math.round(v + (255 - v) * amt);
+    return `rgb(${mix(n >> 16)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`;
+  }
   function wireMute(rerender) {
     app.querySelectorAll("[data-mute]").forEach((b) => (b.onclick = () => {
       K.voiceOn = !K.voiceOn;
@@ -104,13 +113,13 @@
     app.appendChild(ov);
     return ov;
   }
-  const starsHTML = (n) => `<div class="stars">${[1, 2, 3].map((i) => `<span class="${i <= n ? "" : "dim"}">⭐</span>`).join("")}</div>`;
-  const plantsHTML = (stars) => Array.from({ length: Math.floor(stars / K.STARS_PER_PLANT) }, (_, i) => K.PLANTS[i % K.PLANTS.length]).join("");
+  const starsHTML = (n) => `<div class="stars">${[1, 2, 3].map((i) => K.filledStar(54, i <= n)).join("")}</div>`;
+  const plantsHTML = (stars) => Array.from({ length: Math.floor(stars / K.STARS_PER_PLANT) }, (_, i) => K.plantSVG(i)).join("");
 
   // ================= buddy builder =================
   function showBuddyBuilder(first) {
     stopRound();
-    const b = S.st.buddy ? { ...S.st.buddy } : { animal: pick(BUDDY_ANIMALS), color: pick(BUDDY_COLORS), name: pick(BUDDY_NAMES), hat: "" };
+    const b = S.st.buddy ? { ...S.st.buddy, animal: K.speciesOf(S.st.buddy.animal), color: K.buddyColor(S.st.buddy.color) } : { animal: pick(BUDDY_ANIMALS), color: pick(BUDDY_COLORS), name: pick(BUDDY_NAMES), hat: "" };
     const draw = () => {
       app.innerHTML = `
         <div class="screen builder">
@@ -119,14 +128,14 @@
           </div>
           <div class="builder-preview">${buddyHTML(b, 150, "bob")}<div class="nametag">${K.esc(b.name)}</div></div>
           <div class="builder-sec"><h3>1 · Pick an animal</h3><div class="opt-row">
-            ${BUDDY_ANIMALS.map((a) => `<button class="opt ${a === b.animal ? "on" : ""}" data-animal="${a}">${a}</button>`).join("")}</div></div>
+            ${BUDDY_ANIMALS.map((a) => `<button class="opt ${a === K.speciesOf(b.animal) ? "on" : ""}" data-animal="${a}" aria-label="${a}">${K.buddySVG({ animal: a, color: b.color, hat: "" }, 52)}</button>`).join("")}</div></div>
           <div class="builder-sec"><h3>2 · Pick a color</h3><div class="opt-row">
             ${BUDDY_COLORS.map((c) => `<button class="opt swatch ${c === b.color ? "on" : ""}" data-color="${c}" style="background:${c}" aria-label="color"></button>`).join("")}</div></div>
           <div class="builder-sec"><h3>3 · Pick a name</h3><div class="opt-row">
             ${BUDDY_NAMES.map((n) => `<button class="opt chip ${n === b.name ? "on" : ""}" data-name="${n}">${n}</button>`).join("")}</div></div>
           <div class="builder-sec"><h3>4 · Pick a hat</h3><div class="opt-row">
-            ${S.st.hats.map((h) => `<button class="opt ${h === b.hat ? "on" : ""}" data-hat="${h}">${h || "🚫"}</button>`).join("")}</div></div>
-          <button class="btn big" id="done">${first ? "Let's go! ▶" : "Done ✓"}</button>
+            ${S.st.hats.map((h) => `<button class="opt ${h === b.hat ? "on" : ""}" data-hat="${h}" aria-label="${K.HAT_NAMES[h] || "Hat"}">${K.hatIcon(h, 48)}</button>`).join("")}</div></div>
+          <button class="btn big" id="done">${first ? "Let's go" : "Done"} ${ic(first ? "play" : "check", 26, "#fff", 2.5)}</button>
         </div>`;
       app.querySelectorAll("[data-animal]").forEach((x) => (x.onclick = () => { b.animal = x.dataset.animal; draw(); }));
       app.querySelectorAll("[data-color]").forEach((x) => (x.onclick = () => { b.color = x.dataset.color; draw(); }));
@@ -145,43 +154,71 @@
   }
 
   // ================= camp (home) =================
+  const HILLS = `<svg class="meadow-hills" viewBox="0 0 1024 260" preserveAspectRatio="none" aria-hidden="true"><path d="M0 170 Q200 90 420 160 T1024 140 V260 H0z" fill="#E4EFE6"/><path d="M0 210 Q300 150 600 205 T1024 190 V260 H0z" fill="#D6E7D9"/></svg>`;
+  function greeting() { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; }
   function showCamp() {
     stopRound();
     const k = S.kid, st = S.st, sum = S.summary, W = K.worldOf(st.world);
     const streak = K.streak(sum.days || []);
-    const lines = [`Ready for an adventure, ${k.name}?`, `We have ${sum.stars} stars!`, "I love puzzles!", `Let's go to ${W.name}!`, "You're a great reader!"];
+    const lines = [`Ready for the next stop in ${W.name}?`, `We have ${sum.stars} stars. Let's get more!`, "I love puzzles. Do you?", `Let's go to ${W.name}!`, "You're a great reader!"];
+    const card = (id, icon, title, sub, main) => `<button class="bigcard ${main ? "main" : ""}" id="${id}"><span class="ictile">${ic(icon, 30)}</span><b>${title}</b><span class="sub">${sub}</span></button>`;
     app.innerHTML = `
       <div class="screen camp">
+        ${HILLS}
         <div class="home-head">
-          <div class="av small">${k.avatar}</div>
-          <div><h1>Hi, ${K.esc(k.name)}!</h1></div>
+          <div class="av">${K.esc(k.name.slice(0, 1).toUpperCase())}</div>
+          <div><div class="sub">${greeting()}</div><h1>Hi, ${K.esc(k.name)}!</h1></div>
           <div class="spacer"></div>${muteBtn()}
         </div>
-        <div class="camp-stage">
-          <div class="bubble">${K.esc(pick(lines))}</div>
-          ${buddyHTML(st.buddy, 150, "bob")}
-          <div class="nametag">${K.esc(st.buddy.name)}</div>
-        </div>
-        <div class="stats">
-          <span class="pill">⭐ ${sum.stars}</span>
-          <span class="pill">📅 ${streak} day${streak === 1 ? "" : "s"} in a row</span>
-          <span class="pill">🤝 ${st.friends.length} friend${st.friends.length === 1 ? "" : "s"}</span>
+        <div class="camp-mid">
+          <div class="camp-stage">${buddyHTML(st.buddy, 180, "bob")}<div class="nametag">${K.esc(st.buddy.name)}</div></div>
+          <div class="camp-say">
+            <div class="bubble">${K.esc(pick(lines))}</div>
+            <div class="stats">
+              <span class="pill">${ic("star", 20, "#E9A07A")} ${sum.stars} stars</span>
+              <span class="pill">${ic("cal", 20, "var(--kid)")} ${streak} day${streak === 1 ? "" : "s"} in a row</span>
+              <span class="pill">${ic("heart", 20, "#E9A07A")} ${st.friends.length} friend${st.friends.length === 1 ? "" : "s"}</span>
+            </div>
+          </div>
         </div>
         ${limitReached()
-          ? `<div class="rest">🌙 Great work today!<br>Come back tomorrow to play again.</div>
-             <div class="camp-btns"><button class="bigcard" id="stuff"><span class="ic">🎒</span><b>My Stuff</b></button></div>`
+          ? `<div class="rest">${ic("moon", 30, "var(--kid)")} Great work today! Come back tomorrow to play again.</div>
+             <div class="camp-btns">${card("stuff", "bag", "My Stuff", "Hats, friends, garden", false)}</div>`
           : `<div class="camp-btns">
-              <button class="bigcard main" id="adv"><span class="ic">🗺️</span><b>Adventure</b><span>${W.name} · stop ${Math.min(st.stop + 1, STOPS)} of ${STOPS}</span></button>
-              <button class="bigcard" id="prac"><span class="ic">🎯</span><b>Practice</b><span>Play any game</span></button>
-              <button class="bigcard" id="stuff"><span class="ic">🎒</span><b>My Stuff</b><span>Hats, friends, garden</span></button>
+              ${card("adv", "map", "Adventure", `${W.name} · stop ${Math.min(st.stop + 1, STOPS)} of ${STOPS}`, true)}
+              ${card("prac", "target", "Practice", "Play any game", false)}
+              ${card("stuff", "bag", "My Stuff", "Hats, friends, garden", false)}
             </div>`}
-        <div class="footer-links"><button class="link" id="switch">Not ${K.esc(k.name)}? Change player</button></div>
+        <div class="footer-links" style="position:relative"><button class="link" id="switch">Not ${K.esc(k.name)}? Change player</button><button class="link" id="voice">Grown-ups: voice</button></div>
       </div>`;
     wireMute(showCamp);
     $("#switch").onclick = () => { localStorage.removeItem(DEVICE_KID); showPicker(); };
+    $("#voice").onclick = showVoicePicker;
     if ($("#adv")) $("#adv").onclick = () => showMap();
     if ($("#prac")) $("#prac").onclick = showPractice;
     $("#stuff").onclick = showStuff;
+  }
+
+  // ================= voice picker (grown-ups) =================
+  function showVoicePicker() {
+    const vs = K.listVoices();
+    const cur = K.currentVoiceName();
+    app.innerHTML = `
+      <div class="screen" style="gap:14px">
+        <div class="game-top"><button class="iconbtn" id="camp" aria-label="Back to camp">${ic("back")}</button>
+          <div class="world-title"><small>Grown-ups</small><b>Choose a voice</b></div></div>
+        <p class="hint-txt" style="max-width:640px">For a more natural voice, download one on this iPad: Settings → Accessibility → Spoken Content → Voices → English. Pick one marked Enhanced or Premium (Ava, Zoe and Evan sound good), then reopen the app. Voices marked below as Premium or Enhanced are already downloaded.</p>
+        <div class="voice-list">
+          ${vs.length ? vs.map((v, i) => `<div class="voice-row ${v.name === cur ? "on" : ""}">
+            <span class="nm">${K.esc(v.name.replace(/\s*\((Premium|Enhanced)\)/, ""))}${/Premium/.test(v.name) ? '<span class="tag">Premium</span>' : /Enhanced/.test(v.name) ? '<span class="tag">Enhanced</span>' : ""} <span class="hint-txt" style="font-weight:600">${K.esc(v.lang)}</span></span>
+            <button class="btn secondary" data-try="${i}">${ic("sound", 20)} Try</button>
+            <button class="btn" data-use="${i}">${v.name === cur ? "In use" : "Use"}</button></div>`).join("")
+          : `<p class="hint-txt">No English voices found on this device yet. If the list stays empty, close and reopen the app.</p>`}
+        </div>
+      </div>`;
+    $("#camp").onclick = showCamp;
+    app.querySelectorAll("[data-try]").forEach((b) => (b.onclick = () => K.speak("Hi! I'm your Math Garden voice. Eight plus five is thirteen.", vs[+b.dataset.try])));
+    app.querySelectorAll("[data-use]").forEach((b) => (b.onclick = () => { K.setVoice(vs[+b.dataset.use]); K.speak("Okay! I'll use this voice."); showVoicePicker(); }));
   }
 
   // ================= adventure map =================
@@ -199,32 +236,33 @@
 
   function showMap(opts = {}) {
     stopRound();
-    const st = S.st, W = K.worldOf(st.world), lap = Math.floor(st.world / K.WORLDS.length) + 1;
+    const st = S.st, W = K.worldOf(st.world), wi = st.world % K.WORLDS.length, lap = Math.floor(st.world / K.WORLDS.length) + 1;
     const types = stopTypes();
     const pts = STOP_POS.map(([x, y]) => `${x},${y}`).join(" ");
+    const donePts = STOP_POS.slice(0, Math.min(st.stop, STOPS - 1) + 1).map(([x, y]) => `${x},${y}`).join(" ");
     const buddyAt = opts.walkFrom != null ? opts.walkFrom : st.stop;
     const pos = (i) => STOP_POS[Math.min(i, STOPS - 1)];
     app.innerHTML = `
       <div class="screen mapscr">
         <div class="game-top">
-          <button class="iconbtn" id="camp" aria-label="Camp">🏕️</button>
-          <span class="pill">🗺️ ${W.name}${lap > 1 ? ` · Lap ${lap}` : ""}</span>
+          <button class="iconbtn" id="camp" aria-label="Back to camp">${ic("tent")}</button>
+          <div class="world-title"><small>World ${wi + 1}${lap > 1 ? ` · Lap ${lap}` : ""}</small><b>${W.name}</b></div>
           <div class="spacer"></div>
-          <span class="pill">Stop ${Math.min(st.stop + 1, STOPS)} of ${STOPS}</span>${muteBtn()}
+          <span class="pill">Stop ${Math.min(st.stop + 1, STOPS)} of ${STOPS} <span class="prog"><i style="width:${(Math.min(st.stop, STOPS) / STOPS) * 100}%"></i></span></span>${muteBtn()}
         </div>
-        <div class="map ${W.dark ? "dark" : ""}" style="background:${W.bg}">
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="path"><polyline points="${pts}"/></svg>
-          ${W.deco.map((d, i) => `<span class="deco" style="left:${DECO_POS[i][0]}%;top:${DECO_POS[i][1]}%">${d}</span>`).join("")}
+        <div class="map ${W.dark ? "dark" : ""}" style="background:${K.worldBg(wi)}">
+          ${K.worldDeco(wi)}
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="path" aria-hidden="true"><polyline points="${pts}"/>${st.stop > 0 ? `<polyline class="done" points="${donePts}"/>` : ""}</svg>
           ${types.map((t, i) => {
             const [x, y] = STOP_POS[i];
             const state = i < st.stop ? "done" : i === st.stop ? "current" : "locked";
-            const icon = t === "boss" ? W.boss.icon : GAME_INFO[t].icon;
             const label = t === "boss" ? W.boss.name : GAME_INFO[t].label;
-            return `<button class="stop ${state} ${t === "boss" ? "bossstop" : ""}" data-stop="${i}" data-type="${t}" style="left:${x}%;top:${y}%">
-              <span class="stop-ic">${icon}</span>${state === "done" ? `<span class="tick">✓</span>` : ""}
+            const icon = t === "boss" ? K.bossIcon(wi, false, 44) : ic(GAME_INFO[t].icon, 34);
+            return `<button class="stop ${state} ${t === "boss" ? "bossstop" : ""}" data-stop="${i}" data-type="${t}" style="left:${x}%;top:${y}%" aria-label="${K.esc(label)}, ${state}">
+              ${icon}${state === "done" ? `<span class="tick">${ic("check", 16, "#fff", 3)}</span>` : ""}${state === "locked" && t !== "boss" ? `<span class="lk">${ic("lock", 14, "#A39C8E")}</span>` : ""}
               <span class="stop-lab">${K.esc(label)}</span></button>`;
           }).join("")}
-          <div class="map-buddy" id="mb" style="left:${pos(buddyAt)[0]}%;top:${pos(buddyAt)[1]}%">${buddyHTML(st.buddy, 54)}</div>
+          <div class="map-buddy" id="mb" style="left:${pos(buddyAt)[0]}%;top:${pos(buddyAt)[1]}%">${buddyHTML(st.buddy, 60)}</div>
         </div>
       </div>`;
     wireMute(() => showMap());
@@ -248,23 +286,20 @@
   function showPractice() {
     stopRound();
     const s = S.kid.settings;
+    const pcard = (icon, title, sub, extra, play) => `<div class="pcard"><span class="ictile">${ic(icon, 36)}</span><b>${title}</b><span>${sub}</span>${extra}<button class="btn" data-play="${play}">Play ${ic("play", 18, "#fff")}</button></div>`;
     app.innerHTML = `
-      <div class="screen practice">
+      <div class="screen practice" style="gap:10px">
         <div class="game-top">
-          <button class="iconbtn" id="camp" aria-label="Camp">🏕️</button>
-          <span class="pill">🎯 Practice</span><div class="spacer"></div>${muteBtn()}
+          <button class="iconbtn" id="camp" aria-label="Back to camp">${ic("tent")}</button>
+          <div class="world-title"><small>Practice</small><b>Play any game</b></div><div class="spacer"></div>${muteBtn()}
         </div>
         <h1 class="ptitle">What do you want to play?</h1>
         <div class="pcards">
-          <div class="pcard">
-            <div class="ic">🌸</div><b>Flower Math</b><span>${K.levelLabel(s)}</span>
-            ${s.race_allowed ? `<div class="mode-toggle">
-              <button data-mode="practice" class="${S.mode === "practice" ? "on" : ""}">🌿 Calm</button>
-              <button data-mode="race" class="${S.mode === "race" ? "on" : ""}">🏁 Race</button></div>` : ""}
-            <button class="btn" data-play="math">Play ▶</button>
-          </div>
-          <div class="pcard"><div class="ic">🔤</div><b>Spell It</b><span>${K.esc(K.WORD_LEVELS[s.word_level].name)}</span><button class="btn" data-play="spell">Play ▶</button></div>
-          <div class="pcard"><div class="ic">📚</div><b>Read It</b><span>${K.READ_TIERS[s.read_tier]}</span><button class="btn" data-play="read">Play ▶</button></div>
+          ${pcard("flower", "Flower Math", K.levelLabel(s), s.race_allowed ? `<div class="mode-toggle">
+              <button data-mode="practice" class="${S.mode === "practice" ? "on" : ""}">${ic("leaf", 16)} Calm</button>
+              <button data-mode="race" class="${S.mode === "race" ? "on" : ""}">${ic("flag", 16)} Race</button></div>` : "", "math")}
+          ${pcard("spell", "Spell It", K.esc(K.WORD_LEVELS[s.word_level].name), "", "spell")}
+          ${pcard("book", "Read It", K.READ_TIERS[s.read_tier], "", "read")}
         </div>
       </div>`;
     wireMute(showPractice);
@@ -285,28 +320,27 @@
     stopRound();
     const st = S.st, sum = S.summary;
     const toNext = sum.stars % K.STARS_PER_PLANT;
-    const friends = st.friends.map((w) => K.WORLDS[w % K.WORLDS.length].boss);
     app.innerHTML = `
-      <div class="screen stuff">
+      <div class="screen stuff" style="gap:16px">
         <div class="game-top">
-          <button class="iconbtn" id="camp" aria-label="Camp">🏕️</button>
-          <span class="pill">🎒 My Stuff</span><div class="spacer"></div>${muteBtn()}
+          <button class="iconbtn" id="camp" aria-label="Back to camp">${ic("tent")}</button>
+          <div class="world-title"><small>My Stuff</small><b>${K.esc(st.buddy.name)}'s backpack</b></div><div class="spacer"></div>${muteBtn()}
         </div>
         <div class="stuff-grid">
           <div class="garden"><h2>My buddy</h2>
-            <div class="row-c">${buddyHTML(st.buddy, 90)}<div><div class="big-name">${K.esc(st.buddy.name)}</div>
-            <button class="btn secondary" id="edit">✏️ Change look</button></div></div></div>
+            <div class="row-c">${buddyHTML(st.buddy, 96)}<div><div class="big-name">${K.esc(st.buddy.name)}</div>
+            <button class="btn secondary" id="edit">${ic("pencil", 20)} Change look</button></div></div></div>
           <div class="garden"><h2>Hats</h2><p class="hint-txt">Tap a hat to wear it. Cheer up a boss to win a new one!</p>
-            <div class="opt-row">${st.hats.map((h) => `<button class="opt ${h === st.buddy.hat ? "on" : ""}" data-hat="${h}">${h || "🚫"}</button>`).join("")}</div></div>
+            <div class="opt-row">${st.hats.map((h) => `<button class="opt ${h === st.buddy.hat ? "on" : ""}" data-hat="${h}" aria-label="${K.HAT_NAMES[h] || "Hat"}">${K.hatIcon(h, 44)}</button>`).join("")}</div></div>
           <div class="garden"><h2>Friends</h2>
-            ${friends.length ? `<div class="friends">${friends.map((f) => `<div class="friend"><span>${f.friend}</span>${K.esc(f.name.split(" ").slice(1).join(" "))}</div>`).join("")}</div>`
+            ${st.friends.length ? `<div class="friends">${st.friends.map((w) => `<div class="friend"><span class="ictile">${K.bossIcon(w, true, 34)}</span>${K.SHORT_BOSS[w % 4]}</div>`).join("")}</div>`
               : `<p class="hint-txt">Grumpy bosses become your friends when you cheer them up.</p>`}</div>
           <div class="garden"><h2>Skills</h2><p class="hint-txt">Use these in boss battles.</p>
-            <div class="skill-row"><span class="pill">🔦 Lantern ×${st.skills.lantern}</span> <span class="hint-txt">takes away a wrong answer</span></div>
-            <div class="skill-row"><span class="pill">⏭️ Hop ×${st.skills.hop}</span> <span class="hint-txt">skips a question</span></div></div>
+            <div class="skill-row"><span class="pill">${ic("lantern", 20, "#E9A07A")} Lantern × ${st.skills.lantern}</span> <span class="hint-txt" style="margin:0">takes away a wrong answer</span></div>
+            <div class="skill-row"><span class="pill">${ic("hop", 20, "var(--kid)")} Hop × ${st.skills.hop}</span> <span class="hint-txt" style="margin:0">skips a question</span></div></div>
           <div class="garden wide"><h2>My garden</h2>
-            <div class="garden-plants">${plantsHTML(sum.stars) || `<span class="garden-empty">Earn ${K.STARS_PER_PLANT} stars to grow your first plant!</span>`}</div>
-            <div class="grow">🌱 Next plant <div class="grow-bar"><i style="width:${(toNext / K.STARS_PER_PLANT) * 100}%"></i></div> ${toNext} / ${K.STARS_PER_PLANT} ⭐</div></div>
+            <div class="garden-plants">${plantsHTML(sum.stars) || `<span class="garden-empty">Earn ${K.STARS_PER_PLANT} stars to grow your first flower!</span>`}</div>
+            <div class="grow">${ic("leaf", 18, "var(--kid)")} Next flower <div class="grow-bar"><i style="width:${(toNext / K.STARS_PER_PLANT) * 100}%"></i></div> ${toNext} / ${K.STARS_PER_PLANT} stars</div></div>
         </div>
       </div>`;
     wireMute(showStuff);
@@ -375,8 +409,8 @@
     const r = S.round;
     return `
       <div class="game-top">
-        <button class="iconbtn" id="back" aria-label="Back">${r.ctx.where === "adventure" ? "🗺️" : "🏠"}</button>
-        <span class="pill">${buddyHTML(S.st.buddy, 26, "tiny")} ${K.esc(S.st.buddy.name)}</span>
+        <button class="iconbtn" id="back" aria-label="${r.ctx.where === "adventure" ? "Back to map" : "Back"}">${ic("back")}</button>
+        <span class="pill" style="padding:5px 14px 5px 6px">${buddyHTML(S.st.buddy, 34, "tiny")} ${K.esc(S.st.buddy.name)}</span>
         ${dots ? `<span class="dots">${dots.map((d) => `<i class="${d}"></i>`).join("")}</span>` : ""}
         <div class="spacer"></div>
         ${timer ? `<span class="pill timer" id="timer">⏱ ${fmt(elapsed(r))}</span>` : ""}
@@ -400,7 +434,7 @@
     if (r.mode === "race") {
       const best = !prevBest || row.duration_ms < prevBest;
       if (best) S.summary.bests[row.settings_sig] = row.duration_ms;
-      note = best ? `🏁 ${fmt(row.duration_ms)} — your best time yet!` : `🏁 ${fmt(row.duration_ms)} · Best: ${fmt(prevBest)}`;
+      note = best ? `Race time ${fmt(row.duration_ms)}: your best yet!` : `Race time ${fmt(row.duration_ms)} · Best: ${fmt(prevBest)}`;
     }
     let walkFrom = null;
     if (r.ctx.where === "adventure" && r.ctx.world === S.st.world && r.ctx.stop === S.st.stop) {
@@ -416,8 +450,8 @@
       <h2>${words}</h2>${starsHTML(row.stars)}
       <div class="note">${note}</div>
       <div class="row">
-        <button class="btn secondary" id="ov2">${adv ? "🏕️ Camp" : "⬅ Back"}</button>
-        <button class="btn" id="ov1">${adv ? "Back to map ▶" : "Play again ▶"}</button>
+        <button class="btn secondary" id="ov2">${ic(adv ? "tent" : "back", 20)} ${adv ? "Camp" : "Back"}</button>
+        <button class="btn" id="ov1">${adv ? "Back to map" : "Play again"} ${ic("play", 18, "#fff")}</button>
       </div>`);
     ov.querySelector("#ov1").onclick = () => {
       if (adv) return showMap({ walkFrom });
@@ -473,7 +507,7 @@
     const cc = g.center;
     const cState = cc ? (cc.solved ? "solved" : cc.active ? "active" : "") : "";
     html += `<div class="center ${cState}" style="left:${c - L.centerD / 2}px;top:${c - L.centerD / 2}px;width:${L.centerD}px;height:${L.centerD}px">
-      ${cc ? "" : `<span class="progress">🌸 ${g.parts.filter((p) => p.solved).length} / ${n}</span>`}</div>`;
+      ${cc ? "" : `<span class="progress">${ic("flower", 24, "#E9A07A")} ${g.parts.filter((p) => p.solved).length} / ${n}</span>`}</div>`;
     if (cc) cc.numbers.forEach((v, j) => {
       const [x, y] = ring(c, c, L.centerD * 0.29, cc.numbers.length, j);
       if (cc.active || cc.solved) html += numBtn(cc, v, x, y);
@@ -484,9 +518,9 @@
       <div class="screen game">
         ${topBar({ timer: g.mode === "race" })}
         <div class="howto">
-          <span class="eg">🔍 ${centerMsg ? "Middle!" : "3 + 4 = <u>7</u>"}</span>
-          <span class="txt">${centerMsg ? "Now the middle flower! Find the sum and tap it! 👆" : "Find 2 numbers that make a 3rd number. Tap the answer! 👆"}</span>
-          <button class="iconbtn" id="say" aria-label="Read it to me">💬</button>
+          <span class="eg">${ic("flower", 18, "var(--kid)")} ${centerMsg ? "Middle!" : "3 + 4 = <u>7</u>"}</span>
+          <span class="txt">${centerMsg ? "Now the middle flower! Find the sum and tap it." : "Find 2 numbers that make a 3rd number. Tap the answer!"}</span>
+          <button class="iconbtn" id="say" aria-label="Read it to me">${ic("chat")}</button>
         </div>
         <div class="stage" style="width:${L.size}px;height:${L.size}px">${html}</div>
       </div>`;
@@ -551,8 +585,8 @@
     app.innerHTML = `
       <div class="screen game">
         ${topBar({ dots })}
-        <div class="howto"><span class="eg">🔤 Spell it</span><span class="txt">Listen, then tap the letters to spell the word!</span>
-          <button class="iconbtn" id="hear" aria-label="Hear the word">🔊</button></div>
+        <div class="howto"><span class="eg">${ic("spell", 18, "var(--kid)")} Spell it</span><span class="txt">Listen, then tap the letters to spell the word!</span>
+          <button class="iconbtn" id="hear" aria-label="Hear the word">${ic("sound")}</button></div>
         <div class="wb">
           <button class="wb-pic" id="pic">${c.emoji}</button>
           <div class="slots">${c.slots.map((t, j) => {
@@ -664,8 +698,8 @@
     app.innerHTML = `
       <div class="screen game">
         ${topBar({ dots })}
-        <div class="howto"><span class="eg">📚 Read it</span><span class="txt">${q.kind === "riddle" ? "Read the clues, then tap the answer!" : "Read the sentence, then tap the missing word!"}</span>
-          <button class="iconbtn" id="say" aria-label="Read the instructions">💬</button></div>
+        <div class="howto"><span class="eg">${ic("book", 18, "var(--kid)")} Read it</span><span class="txt">${q.kind === "riddle" ? "Read the clues, then tap the answer!" : "Read the sentence, then tap the missing word!"}</span>
+          <button class="iconbtn" id="say" aria-label="Read the instructions">${ic("chat")}</button></div>
         <div class="rp-card">${readQuestionHTML(q)}</div>
       </div>`;
     wireTop();
@@ -700,7 +734,7 @@
   const BOSS_NEED = 6;
   function startBoss(ctx) {
     const W = K.worldOf(S.st.world);
-    newRound("boss", ctx, { kind: "boss", sig: `boss|${S.st.world % K.WORLDS.length}`, W, hp: 0, qn: 0, render: renderBoss, mood: "" });
+    newRound("boss", ctx, { kind: "boss", sig: `boss|${S.st.world % K.WORLDS.length}`, W, wi: S.st.world % K.WORLDS.length, hp: 0, qn: 0, render: renderBoss, mood: "" });
     nextBossQ();
     renderBoss();
     K.speak(`Oh no! ${W.boss.name} is blocking the path! Answer questions to cheer it up!`);
@@ -718,7 +752,7 @@
   function bossQuestionHTML(q) {
     if (q.type === "math") return `<div class="q-prompt">${q.addends[0]} + ${q.addends[1]} = ?</div>
       <div class="choices nums">${q.choices.map((c) => choiceBtn(q, c)).join("")}</div>`;
-    if (q.type === "spell") return `<div class="q-row"><button class="q-pic" id="qhear">${q.emoji}</button><div class="q-sub">Which spelling is right? <button class="iconbtn" id="qhear2">🔊</button></div></div>
+    if (q.type === "spell") return `<div class="q-row"><button class="q-pic" id="qhear">${q.emoji}</button><div class="q-sub">Which spelling is right? <button class="iconbtn" id="qhear2" aria-label="Hear the word">${ic("sound")}</button></div></div>
       <div class="choices words">${q.choices.map((c) => choiceBtn(q, c)).join("")}</div>`;
     return readQuestionHTML(q);
   }
@@ -726,19 +760,19 @@
     const r = S.round, W = r.W, st = S.st, q = r.cur;
     const friend = r.finished;
     app.innerHTML = `
-      <div class="screen boss ${W.dark ? "dark" : ""}" style="background:${W.bg}">
+      <div class="screen boss ${W.dark ? "dark" : ""}" style="background:${K.worldBg(r.wi)}">
         ${topBar()}
         <div class="boss-area">
-          <div class="boss-emoji ${r.mood} ${friend ? "friend" : ""}" id="bossE">${friend ? W.boss.friend : W.boss.icon}${friend ? "" : `<span class="grr">💢</span>`}</div>
+          <div class="boss-face ${r.mood} ${friend ? "friend" : ""}" id="bossE">${K.bossIcon(S.round.wi, friend, 76, "currentColor", 1.6)}</div>
           <div class="boss-name">${K.esc(W.boss.name)}</div>
-          <div class="meter" aria-label="cheer meter">${"💛".repeat(r.hp)}${"🤍".repeat(BOSS_NEED - r.hp)}</div>
+          <div class="meter" aria-label="Cheer meter: ${r.hp} of ${BOSS_NEED}">${Array.from({ length: BOSS_NEED }, (_, i) => K.filledHeart(30, i < r.hp)).join("")}</div>
         </div>
         <div class="qcard">${bossQuestionHTML(q)}</div>
         <div class="boss-bottom">
           ${buddyHTML(st.buddy, 80, "boss-buddy")}
           <div class="spacer"></div>
-          <button class="skill ${st.skills.lantern ? "" : "off"}" id="lantern">🔦<small>×${st.skills.lantern}</small></button>
-          <button class="skill ${st.skills.hop ? "" : "off"}" id="hop">⏭️<small>×${st.skills.hop}</small></button>
+          <button class="skill ${st.skills.lantern ? "" : "off"}" id="lantern" aria-label="Lantern">${ic("lantern", 30, "#E9A07A")}<small>× ${st.skills.lantern}</small></button>
+          <button class="skill ${st.skills.hop ? "" : "off"}" id="hop" aria-label="Hop">${ic("hop", 30, "var(--kid)")}<small>× ${st.skills.hop}</small></button>
         </div>
       </div>`;
     r.mood = "";
@@ -768,7 +802,7 @@
     const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
     const el = document.createElement("span");
     el.className = "treat";
-    el.textContent = S.round.W.treat;
+    el.innerHTML = K.filledStar(44, true);
     el.style.left = a.left + a.width / 2 - 20 + "px";
     el.style.top = a.top + "px";
     document.body.appendChild(el);
@@ -826,12 +860,12 @@
     const next = K.worldOf(st.world);
     K.speak(`Hooray! ${W.boss.name} is your friend now!${newHat ? " You won a new hat!" : ""}`);
     const ov = overlay(`
-      <div class="friend-big">${W.boss.friend}</div>
+      <div class="friend-big">${K.bossIcon(S.round.wi, true, 84, "currentColor", 1.6)}</div>
       <h2>${K.esc(W.boss.name)} is your friend now!</h2>${starsHTML(row.stars)}
-      <div class="note">You got: ${newHat ? `${newHat} a new hat · ` : ""}🔦 +2 · ⏭️ +1</div>
+      <div class="note" style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap">You got: ${newHat ? `${K.hatIcon(newHat, 34)} a new hat ·` : ""} ${ic("lantern", 22, "#E9A07A")} +2 · ${ic("hop", 22, "var(--kid)")} +1</div>
       <div class="row">
-        <button class="btn secondary" id="ov2">🏕️ Camp</button>
-        <button class="btn" id="ov1">To ${K.esc(next.name)} ▶</button>
+        <button class="btn secondary" id="ov2">${ic("tent", 20)} Camp</button>
+        <button class="btn" id="ov1">To ${K.esc(next.name)} ${ic("play", 18, "#fff")}</button>
       </div>`);
     ov.querySelector("#ov1").onclick = () => { S.intro.map = false; showMap(); };
     ov.querySelector("#ov2").onclick = showCamp;
